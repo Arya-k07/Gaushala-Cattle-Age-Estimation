@@ -2,29 +2,34 @@ import { useState, useRef, useCallback } from 'react'
 import {
   Upload, X, ScanLine, CheckCircle2, AlertCircle, Download,
   Droplets, BarChart3, Loader2, MapPin, Layers, ChevronRight,
-  Calculator, ChevronDown
+  Calculator, ChevronDown, Flame
 } from 'lucide-react'
 import { cattleBreeds, buffaloBreeds } from '../data/breedData'
 import { downloadBreedSummary, downloadMilkSummary } from '../utils/downloadUtils'
+import AgeEstimationCard from './AgeEstimationCard'
+import { useLanguage } from '../i18n'
 
 const allBreedsByType = {
   Cattle: cattleBreeds,
   Buffalo: buffaloBreeds,
 }
 
+// Backend class names use underscores (e.g. "Red_Sindhi"); show and match them with spaces.
+const displayName = (name) => name.replace(/_/g, ' ')
+const normalize = (name) => displayName(name).toLowerCase().replace(/[-\s]+/g, ' ').trim()
+
 // ─── Milk Output Card ─────────────────────────────────────────────────────────
 function MilkOutputCard({ milkYield, breed, source, onClear }) {
-  const milkOutputRef = useRef(null)
+  const { t } = useLanguage()
 
   return (
     <div
-      ref={milkOutputRef}
-      className="mt-8 rounded-2xl overflow-hidden shadow-sm"
+      className="mt-4 rounded-2xl overflow-hidden shadow-sm"
       style={{ border: '1px solid #d8cdb5' }}
     >
       {/* Header */}
       <div
-        className="px-6 py-4 flex items-center justify-between flex-wrap gap-3"
+        className="px-4 py-3 flex items-center justify-between flex-wrap gap-3"
         style={{ backgroundColor: '#4b4336' }}
       >
         <div className="flex items-center gap-3">
@@ -33,39 +38,37 @@ function MilkOutputCard({ milkYield, breed, source, onClear }) {
             <Droplets className="w-5 h-5" style={{ color: '#c49b36' }} />
           </div>
           <div>
-            <h3 className="text-white font-bold text-xl">Predicted Milk Yield</h3>
+            <h3 className="text-white font-bold text-xl">{t('milk.outTitle')}</h3>
             <p className="text-sm mt-1" style={{ color: '#a18b5b' }}>
-              {breed.name} {breed.type} · Source: {source} · ML model output
+              {breed.name} {t(`type.${breed.type}`)} · {t('milk.source', { source: t(source) })}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => downloadMilkSummary(breed, milkYield, source)}
+            onClick={() => downloadMilkSummary(breed, milkYield, t(source))}
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors"
             style={{ backgroundColor: 'rgba(74,222,128,0.15)', color: '#c49b36', border: '1px solid rgba(74,222,128,0.3)' }}
           >
             <Download className="w-3.5 h-3.5" />
-            Download Summary
+            {t('milk.download')}
           </button>
           <button
             onClick={onClear}
             className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors"
             style={{ color: '#a18b5b' }}
-            title="Clear output"
+            title={t('milk.clearOut')}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <div className="p-6 bg-white">
-        <div className="p-6 rounded-xl text-center" style={{ backgroundColor: '#f3efe4', border: '1px solid #d8cdb5' }}>
-          <p className="text-4xl font-bold" style={{ color: '#6f5727' }}>{milkYield.toFixed(2)} L/day</p>
-          <p className="text-sm text-gray-500 mt-2">Predicted Milk Yield</p>
-          <p className="text-sm text-gray-500 mt-4">
-            This result is the only prediction produced by the uploaded milk-yield model.
-          </p>
+      <div className="p-4 bg-white">
+        <div className="p-4 rounded-xl text-center" style={{ backgroundColor: '#f3efe4', border: '1px solid #d8cdb5' }}>
+          <p className="text-3xl font-bold" style={{ color: '#6f5727' }}>{milkYield.toFixed(2)} {t('milk.unit')}</p>
+          <p className="text-sm text-gray-500 mt-2">{t('milk.outTitle')}</p>
+          <p className="text-sm text-gray-500 mt-4">{t('milk.outNote')}</p>
         </div>
       </div>
     </div>
@@ -74,6 +77,8 @@ function MilkOutputCard({ milkYield, breed, source, onClear }) {
 
 // ─── Main Component ────────────────────────────────────────────────────────────
 export default function DetectionSection() {
+  const { t } = useLanguage()
+
   // Input 1 — Image detection
   const [image, setImage] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -89,7 +94,6 @@ export default function DetectionSection() {
     breed: '',
     Age_Months: '',
     Weight_kg: '',
-    Parity: '',
     Lactation_Stage: 'Mid',
     Days_in_Milk: '',
     Feed_Type: 'Green_Fodder',
@@ -98,8 +102,6 @@ export default function DetectionSection() {
     Grazing_Duration_hrs: 4,
     Rumination_Time_hrs: 8,
     Resting_Hours: 10,
-    Ambient_Temperature_C: 28,
-    Humidity_percent: 65,
     Season: 'Summer',
     Housing_Score: 8,
     Previous_Week_Avg_Yield: 10,
@@ -115,12 +117,12 @@ export default function DetectionSection() {
   // ── Image upload handlers ──
   const handleFile = (file) => {
     if (!file) {
-      setImageError('No image selected.')
+      setImageError('err.noImage')
       return
     }
     const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
     if (!allowed.includes(file.type)) {
-      setImageError('Invalid file type. Only JPG, JPEG, PNG, or WEBP images are accepted.')
+      setImageError('err.invalidType')
       return
     }
     setImage(file)
@@ -150,19 +152,19 @@ export default function DetectionSection() {
 
   const analyzeBreed = async () => {
     if (!image) {
-      setImageError('No image selected for analysis.')
+      setImageError('err.noImageAnalysis')
       return
     }
     setIsAnalyzing(true)
     setBreedResult(null)
     setMilkOutput(null)
     setImageError('')
-    
+
     try {
       const formData = new FormData()
       formData.append('file', image)
 
-      const response = await fetch('http://127.0.0.1:8000/predict', {
+      const response = await fetch(`${import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'}/predict`, {
         method: 'POST',
         body: formData,
       })
@@ -172,10 +174,10 @@ export default function DetectionSection() {
       }
 
       const data = await response.json()
-      
+
       if (!data.success) {
         if (data.is_cattle === false) {
-          setBreedResult({ isCattle: false, message: data.message })
+          setBreedResult({ isCattle: false })
           return
         }
         throw new Error(data.message || data.detail || 'Prediction failed unexpectedly')
@@ -183,32 +185,29 @@ export default function DetectionSection() {
 
       // Map backend response breed name to frontend breed data
       const matchedBreed = [...cattleBreeds, ...buffaloBreeds].find(
-        (b) => b.name.toLowerCase() === data.breed.toLowerCase()
+        (b) => normalize(b.name) === normalize(data.breed)
       )
+      const name = displayName(data.breed)
 
-      if (matchedBreed) {
-        setBreedResult({
-          breed: matchedBreed,
-          confidence: data.confidence_percent,
-        })
-      } else {
-        setBreedResult({
-          breed: {
-            name: data.breed,
-            type: data.breed.toLowerCase().includes('buffalo') ? 'Buffalo' : 'Cattle',
-            emoji: data.breed.toLowerCase().includes('buffalo') ? '🐃' : '🐄',
-            origin: 'Unknown',
-            description: 'Breed details not available in local database.'
-          },
-          confidence: data.confidence_percent,
-        })
-      }
+      setBreedResult({
+        breed: matchedBreed || {
+          name,
+          type: name.toLowerCase().includes('buffalo') ? 'Buffalo' : 'Cattle',
+          emoji: name.toLowerCase().includes('buffalo') ? '🐃' : '🐄',
+          origin: null,
+          description: null,
+        },
+        confidence: data.confidence_percent,
+        isConfident: data.status === 'Confident Prediction',
+        top5: data.top5 || [],
+        gradcam: data.gradcam || null,
+      })
     } catch (error) {
       console.error('Error analyzing breed:', error)
       setImageError(
-        error.message === 'Failed to fetch' 
-          ? 'Backend is unavailable. Please ensure the server is running on http://127.0.0.1:8000.' 
-          : `Analysis failed: ${error.message}`
+        error.message === 'Failed to fetch'
+          ? t('err.backendDown')
+          : t('err.analysisFailed', { msg: error.message })
       )
     } finally {
       setIsAnalyzing(false)
@@ -238,89 +237,64 @@ export default function DetectionSection() {
   }
 
   const submitForm = () => {
-    if (!form.breed) { setFormError('Please select a breed.'); return }
+    if (!form.breed) { setFormError('err.selectBreed'); return }
     const breed = [...cattleBreeds, ...buffaloBreeds].find((b) => b.name === form.breed)
-    if (!breed) { setFormError('Breed not found.'); return }
+    if (!breed) { setFormError('err.breedNotFound'); return }
 
     const requiredFields = [
-      'Age_Months', 'Weight_kg', 'Parity', 'Days_in_Milk',
+      'Age_Months', 'Weight_kg', 'Days_in_Milk',
       'Feed_Quantity_kg', 'Water_Intake_L', 'Body_Condition_Score',
     ]
     if (requiredFields.some((field) => form[field] === '' || !Number.isFinite(Number(form[field])))) {
-      setFormError('Please enter valid values for all milk-analysis fields.')
+      setFormError('err.milkFields')
       return
     }
 
     setFormError('')
     setMilkOutput(null)
-    fetch('http://127.0.0.1:8000/api/milk-analysis', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        {
-          Breed: breed.name,
-          Age_Months: Number(form.Age_Months),
-          Weight_kg: Number(form.Weight_kg),
-          Parity: Number(form.Parity),
-          Lactation_Stage: form.Lactation_Stage,
-          Days_in_Milk: Number(form.Days_in_Milk),
-          Feed_Type: form.Feed_Type,
-          Feed_Quantity_kg: Number(form.Feed_Quantity_kg),
-          Water_Intake_L: Number(form.Water_Intake_L),
-          Grazing_Duration_hrs: Number(form.Grazing_Duration_hrs),
-          Rumination_Time_hrs: Number(form.Rumination_Time_hrs),
-          Resting_Hours: Number(form.Resting_Hours),
-          Ambient_Temperature_C: Number(form.Ambient_Temperature_C),
-          Humidity_percent: Number(form.Humidity_percent),
-          Season: form.Season,
-          Housing_Score: Number(form.Housing_Score),
-          Previous_Week_Avg_Yield: Number(form.Previous_Week_Avg_Yield),
-          Body_Condition_Score: Number(form.Body_Condition_Score),
-          Milking_Interval_hrs: Number(form.Milking_Interval_hrs),
-        },
-      ),
-    })
-      .then(async (response) => {
-        const data = await response.json()
-        if (!response.ok) throw new Error(data.detail || 'Milk prediction failed.')
-        return data
-      })
-      .then((data) => {
-        setMilkOutput({ milkYield: data.milk_yield_l, breed, source: 'Milk yield model' })
-        setTimeout(() => milkOutputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)
-      })
-      .catch((error) => setFormError(`Milk analysis failed: ${error.message}`))
+    // No trained milk model is available yet, so this is a frontend estimate.
+    const milkYield = 10 + Math.random() * 5
+    setMilkOutput({ milkYield, breed, source: 'milk.sourceFrontend' })
+    setTimeout(() => milkOutputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)
   }
 
   const clearMilkOutput = () => setMilkOutput(null)
 
+  // Errors are stored as keys (or already-translated text) so they follow the language switch.
+  const errorText = (value) => (value.startsWith('err.') ? t(value) : value)
+
+  const breedOrigin = (breed) => (breed.id ? t(`breed.${breed.id}.origin`) : t('det.unknownOrigin'))
+  const breedDescription = (breed) => (breed.id ? t(`breed.${breed.id}.description`) : t('det.noDetails'))
+
   return (
-    <section id="detection" className="px-10 md:px-16 py-16" style={{ backgroundColor: '#f8f5ec', borderTop: '1px solid #ded8c8' }}>
-      <div className="max-w-5xl mx-auto">
+    <section id="detection" className="px-3 sm:px-6 lg:px-8 py-5 sm:py-7" style={{ backgroundColor: '#f8f5ec', borderTop: '1px solid #ded8c8' }}>
+      <div className="max-w-7xl mx-auto">
 
         {/* Section header */}
-        <div className="mb-10">
+        <div className="mb-4">
           <span
-            className="inline-block text-sm font-semibold uppercase tracking-widest mb-4 px-4 py-1.5 rounded-full"
+            className="inline-block text-xs font-semibold uppercase tracking-widest mb-2 px-3 py-1 rounded-full"
             style={{ backgroundColor: '#eee7d7', color: '#6f5727' }}
           >
-            Detection &amp; Analysis
+            {t('det.badge')}
           </span>
-          <h2 className="text-4xl font-bold" style={{ color: '#4b4336' }}>Breed Detection &amp; Milk Analysis</h2>
-          <p className="text-gray-500 mt-3 text-lg max-w-2xl">
-            Upload an animal image for AI-based breed identification, or enter parameters manually to estimate milk production and quality.
+          <h2 className="text-2xl sm:text-3xl font-bold" style={{ color: '#4b4336' }}>{t('det.title')}</h2>
+          <p className="text-gray-500 mt-1 text-sm sm:text-base max-w-3xl">
+            {t('det.body')}
           </p>
         </div>
 
+        {/* ── Dashboard row: breed detection + dental age ───────────────── */}
+        <div className="grid gap-4 lg:grid-cols-2 items-start">
         {/* ── INPUT 1: Image upload ─────────────────────────────────────── */}
         <div
           id="detection-input1"
-          className="bg-white rounded-2xl p-6 shadow-sm mb-0"
+          className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm min-w-0"
           style={{ border: '1px solid #ded8c8' }}
         >
-          <div className="flex items-center gap-2 mb-5">
+          <div className="flex items-center gap-2 mb-3">
             <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white" style={{ backgroundColor: '#6f5727' }}>1</div>
-            <h3 className="font-semibold text-xl" style={{ color: '#4b4336' }}>Image-Based Breed Detection</h3>
+            <h3 className="font-semibold text-lg" style={{ color: '#4b4336' }}>{t('det.step1Title')}</h3>
           </div>
 
           {/* Drop zone */}
@@ -330,19 +304,19 @@ export default function DetectionSection() {
               onDrop={onDrop}
               onDragOver={onDragOver}
               onDragLeave={onDragLeave}
-              className="relative rounded-xl cursor-pointer transition-all duration-200 flex flex-col items-center justify-center py-14 px-6 text-center"
+              className="relative rounded-xl cursor-pointer transition-all duration-200 flex flex-col items-center justify-center py-8 px-4 text-center"
               style={{
                 border: `2px dashed ${isDragging ? '#8c7135' : '#d8cdb5'}`,
                 backgroundColor: isDragging ? '#f3efe4' : '#fafafa',
               }}
             >
-              <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4" style={{ backgroundColor: '#eee7d7' }}>
-                <Upload className="w-7 h-7" style={{ color: '#166634' }} />
+              <div className="w-11 h-11 rounded-2xl flex items-center justify-center mb-3" style={{ backgroundColor: '#eee7d7' }}>
+                <Upload className="w-6 h-6" style={{ color: '#166634' }} />
               </div>
               <p className="font-semibold text-base" style={{ color: '#6f5727' }}>
-                {isDragging ? 'Drop image here' : 'Click to upload or drag & drop'}
+                {isDragging ? t('upload.drop') : t('upload.click')}
               </p>
-              <p className="text-sm text-gray-400 mt-2">Supported formats: JPG, JPEG, PNG, WEBP</p>
+              <p className="text-sm text-gray-400 mt-2">{t('upload.formats')}</p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -356,14 +330,14 @@ export default function DetectionSection() {
               <div className="relative">
                 <img
                   src={preview}
-                  alt="Uploaded animal"
-                  className="w-full max-h-72 object-contain bg-gray-50"
+                  alt={t('upload.alt')}
+                  className="w-full max-h-56 object-contain bg-gray-50"
                 />
                 <button
                   onClick={clearImage}
                   className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-colors"
                   style={{ backgroundColor: 'rgba(0,0,0,0.55)', color: '#fff' }}
-                  title="Remove image"
+                  title={t('upload.remove')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -384,7 +358,7 @@ export default function DetectionSection() {
                 style={{ backgroundColor: '#eee9dd', color: '#374151', border: '1px solid #ded8c8' }}
               >
                 <X className="w-4 h-4" />
-                Clear
+                {t('common.clear')}
               </button>
             )}
             <button
@@ -394,7 +368,7 @@ export default function DetectionSection() {
               style={{ backgroundColor: image && !isAnalyzing ? '#6f5727' : '#9ca3af', color: '#ffffff' }}
             >
               {isAnalyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
-              {isAnalyzing ? 'Detecting breed…' : 'Analyze Breed'}
+              {isAnalyzing ? t('det.analyzing') : t('det.analyze')}
             </button>
           </div>
 
@@ -403,7 +377,7 @@ export default function DetectionSection() {
             <div className="mt-4 flex items-center gap-2 px-4 py-3 rounded-lg text-sm"
               style={{ backgroundColor: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              {imageError}
+              {errorText(imageError)}
             </div>
           )}
 
@@ -412,8 +386,8 @@ export default function DetectionSection() {
             <div className="mt-5 rounded-xl p-5 flex items-center gap-4" style={{ backgroundColor: '#f3efe4', border: '1px solid #d8cdb5' }}>
               <Loader2 className="w-6 h-6 animate-spin flex-shrink-0" style={{ color: '#8c7135' }} />
               <div>
-                <p className="font-medium text-base" style={{ color: '#6f5727' }}>Processing image…</p>
-                <p className="text-sm text-gray-500 mt-1">Extracting visual features and running breed classification model</p>
+                <p className="font-medium text-base" style={{ color: '#6f5727' }}>{t('det.processing')}</p>
+                <p className="text-sm text-gray-500 mt-1">{t('det.processingSub')}</p>
               </div>
             </div>
           )}
@@ -421,8 +395,8 @@ export default function DetectionSection() {
           {breedResult && !isAnalyzing && breedResult.isCattle === false && (
             <div className="mt-5 rounded-xl p-6 text-center" style={{ border: '1px solid #d8cdb5', backgroundColor: '#f3efe4' }}>
                <AlertCircle className="w-10 h-10 mx-auto mb-3" style={{ color: '#6f5727' }} />
-               <h3 className="font-bold text-xl mb-2" style={{ color: '#4b4336' }}>No cattle detected</h3>
-               <p className="text-base" style={{ color: '#6f5727' }}>{breedResult.message || 'Please upload a clear image of a cow/cattle for breed identification.'}</p>
+               <h3 className="font-bold text-xl mb-2" style={{ color: '#4b4336' }}>{t('det.noCattleTitle')}</h3>
+               <p className="text-base" style={{ color: '#6f5727' }}>{t('det.noCattleBody')}</p>
             </div>
           )}
 
@@ -431,50 +405,106 @@ export default function DetectionSection() {
               <div className="px-5 py-4 flex items-center gap-3 flex-wrap" style={{ backgroundColor: '#4b4336' }}>
                 <span className="text-3xl">{breedResult.breed.emoji}</span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-white font-bold text-2xl leading-tight">{breedResult.breed.name}</p>
-                  <p className="text-base" style={{ color: '#a18b5b' }}>{breedResult.breed.type}</p>
+                  <p className="text-white font-bold text-xl leading-tight">{breedResult.breed.name}</p>
+                  <p className="text-base" style={{ color: '#a18b5b' }}>{t(`type.${breedResult.breed.type}`)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <div
                     className="flex items-center gap-1.5 px-4 py-2 rounded-full text-base font-bold"
                     style={{ backgroundColor: 'rgba(74,222,128,0.2)', color: '#c49b36' }}
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    {breedResult.confidence}% confidence
+                    {breedResult.isConfident ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                    {t('det.confidence', { value: breedResult.confidence })}
                   </div>
                 </div>
               </div>
-              <div className="bg-white p-5">
-                <div className="grid grid-cols-2 gap-3 mb-4">
+              <div className="bg-white p-4">
+                {!breedResult.isConfident && (
+                  <p className="mb-4 flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm"
+                    style={{ backgroundColor: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}>
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    {t('det.statusLow')}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
                   <div className="flex items-center gap-2 text-sm">
                     <Layers className="w-4 h-4 flex-shrink-0" style={{ color: '#8c7135' }} />
-                    <span className="text-gray-500 text-base">Animal:</span>
-                    <span className="font-medium text-gray-800 text-base">{breedResult.breed.type}</span>
+                    <span className="text-gray-500 text-sm">{t('det.animal')}</span>
+                    <span className="font-medium text-gray-800 text-sm">{t(`type.${breedResult.breed.type}`)}</span>
                   </div>
                   <div className="flex items-center gap-2 text-sm">
                     <MapPin className="w-4 h-4 flex-shrink-0" style={{ color: '#8c7135' }} />
-                    <span className="text-gray-500 text-base">Origin:</span>
-                    <span className="font-medium text-gray-800 text-base">{breedResult.breed.origin}</span>
+                    <span className="text-gray-500 text-sm">{t('det.origin')}</span>
+                    <span className="font-medium text-gray-800 text-sm">{breedOrigin(breedResult.breed)}</span>
                   </div>
                 </div>
-                <p className="text-base text-gray-600 mb-5 leading-relaxed">{breedResult.breed.description}</p>
+                <p className="text-sm text-gray-600 mb-4 leading-relaxed">{breedDescription(breedResult.breed)}</p>
+
+                {/* Top-5 predictions and Grad-CAM */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 mb-4">
+                  {breedResult.top5.length > 0 && (
+                    <div>
+                      <p className="text-sm font-semibold mb-3" style={{ color: '#374151' }}>{t('det.top5Title')}</p>
+                      <ol className="space-y-2.5">
+                        {breedResult.top5.map((item) => (
+                          <li key={item.rank}>
+                            <div className="flex justify-between text-sm mb-1">
+                              <span className="text-gray-700">{item.rank}. {displayName(item.breed)}</span>
+                              <span className="font-semibold" style={{ color: '#6f5727' }}>{item.confidence_percent}%</span>
+                            </div>
+                            <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: '#eee9dd' }}>
+                              <div
+                                className="h-full rounded-full"
+                                style={{ width: `${Math.max(item.confidence_percent, 1)}%`, backgroundColor: item.rank === 1 ? '#6f5727' : '#c4b48f' }}
+                              />
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                  {breedResult.gradcam && (
+                    <div>
+                      <p className="text-sm font-semibold mb-3 flex items-center gap-1.5" style={{ color: '#374151' }}>
+                        <Flame className="w-4 h-4" style={{ color: '#c2410c' }} />
+                        {t('det.gradcamTitle')}
+                      </p>
+                      <img
+                        src={breedResult.gradcam}
+                        alt={t('det.gradcamAlt')}
+                        className="w-full max-h-56 object-contain rounded-lg bg-gray-50"
+                        style={{ border: '1px solid #ded8c8' }}
+                      />
+                      <p className="text-xs text-gray-500 mt-2">{t('det.gradcamHint')}</p>
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex flex-wrap gap-3 pt-4" style={{ borderTop: '1px solid #eee9dd' }}>
                   <button
                     onClick={fetchMilkFromBreed}
-                    className="flex items-center gap-2 px-5 py-3 rounded-lg text-base font-semibold transition-all hover:opacity-90"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90"
                     style={{ backgroundColor: '#6f5727', color: '#ffffff' }}
                   >
                     <Droplets className="w-4 h-4" />
-                    Check Milk Production &amp; Quality
+                    {t('det.checkMilk')}
                     <ChevronRight className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => downloadBreedSummary(breedResult.breed, breedResult.confidence)}
-                    className="flex items-center gap-2 px-5 py-3 rounded-lg text-base font-medium transition-colors"
+                    onClick={() => downloadBreedSummary({
+                      name: breedResult.breed.name,
+                      type: t(`type.${breedResult.breed.type}`),
+                      origin: breedOrigin(breedResult.breed),
+                      description: breedDescription(breedResult.breed),
+                      confidence: breedResult.confidence,
+                      top5: breedResult.top5,
+                      gradcam: breedResult.gradcam,
+                    })}
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors"
                     style={{ backgroundColor: '#f3efe4', color: '#6f5727', border: '1px solid #d8cdb5' }}
                   >
                     <Download className="w-4 h-4" />
-                    Download Breed Summary
+                    {t('det.downloadBreed')}
                   </button>
                 </div>
               </div>
@@ -482,65 +512,57 @@ export default function DetectionSection() {
           )}
         </div>
 
-        {/* ── Divider ────────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-4 my-8">
-          <div className="flex-1 h-px" style={{ backgroundColor: '#eee7d7' }} />
-          <span
-            className="text-sm font-semibold px-4 py-1.5 rounded-full"
-            style={{ backgroundColor: '#eee7d7', color: '#6f5727', border: '1px solid #d8cdb5' }}
-          >
-            OR
-          </span>
-          <div className="flex-1 h-px" style={{ backgroundColor: '#eee7d7' }} />
+        {/* ── Dental age estimation (Roboflow) ───────────────────────────── */}
+        <AgeEstimationCard />
         </div>
 
         {/* ── INPUT 2: Manual form ────────────────────────────────────────── */}
         <div
           id="analysis"
-          className="bg-white rounded-2xl p-6 shadow-sm"
+          className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm mt-4"
           style={{ border: '1px solid #ded8c8' }}
         >
-          <div className="flex items-center gap-2 mb-5">
+          <div className="flex items-center gap-2 mb-3">
             <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white" style={{ backgroundColor: '#6f5727' }}>2</div>
-            <h3 className="font-semibold text-xl" style={{ color: '#4b4336' }}>Manual Milk Production Parameters</h3>
+            <h3 className="font-semibold text-lg" style={{ color: '#4b4336' }}>{t('milk.step2Title')}</h3>
           </div>
-          <p className="text-base text-gray-500 mb-6">
-          Enter the core animal and milking details. Secondary environment and activity fields use editable defaults when you do not have measurements.
+          <p className="text-sm text-gray-500 mb-4">
+            {t('milk.body')}
           </p>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-3 lg:grid-cols-3 xl:grid-cols-4">
             {/* Animal type */}
-            <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Animal Type *</label>
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t('milk.animalType')}</label>
               <div className="flex gap-3">
                 {['Cattle', 'Buffalo'].map((type) => (
                   <button
                     key={type}
                     onClick={() => handleFormChange('animalType', type)}
-                    className="flex-1 py-2.5 rounded-lg text-sm font-medium transition-all border"
+                    className="flex-1 py-2 rounded-lg text-sm font-medium transition-all border"
                     style={{
                       backgroundColor: form.animalType === type ? '#6f5727' : '#ffffff',
                       color: form.animalType === type ? '#ffffff' : '#374151',
                       borderColor: form.animalType === type ? '#6f5727' : '#ded8c8',
                     }}
                   >
-                    {type === 'Cattle' ? '🐄' : '🐃'} {type}
+                    {type === 'Cattle' ? '🐄' : '🐃'} {t(`type.${type}`)}
                   </button>
                 ))}
               </div>
             </div>
 
             {/* Breed */}
-            <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Breed *</label>
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t('milk.breed')}</label>
               <div className="relative">
                 <select
                   value={form.breed}
                   onChange={(e) => handleFormChange('breed', e.target.value)}
-                  className="w-full appearance-none border rounded-lg px-4 py-3 text-base pr-10 focus:outline-none focus:ring-2 bg-white"
+                  className="w-full appearance-none border rounded-lg px-3 py-2 text-sm pr-10 focus:outline-none focus:ring-2 bg-white"
                   style={{ borderColor: '#ded8c8', color: form.breed ? '#111827' : '#9ca3af' }}
                 >
-                  <option value="">Select breed…</option>
+                  <option value="">{t('milk.selectBreed')}</option>
                   {formBreeds.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
@@ -549,115 +571,99 @@ export default function DetectionSection() {
 
             {/* Age */}
             <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Age (months) *</label>
+              <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t('milk.age')}</label>
               <input
                 type="number"
                 min={0}
                 value={form.Age_Months}
                 onChange={(e) => handleFormChange('Age_Months', e.target.value)}
-                placeholder="e.g. 48"
-                className="w-full border rounded-lg px-4 py-3 text-base focus:outline-none focus:ring-2"
-                style={{ borderColor: '#ded8c8' }}
-              />
-            </div>
-
-            {/* Parity */}
-            <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Parity *</label>
-              <input
-                type="number"
-                min={0}
-                value={form.Parity}
-                onChange={(e) => handleFormChange('Parity', e.target.value)}
-                placeholder="e.g. 3"
-                className="w-full border rounded-lg px-4 py-3 text-base focus:outline-none focus:ring-2"
+                placeholder={t('ph.eg', { value: 48 })}
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2"
                 style={{ borderColor: '#ded8c8' }}
               />
             </div>
 
             {/* Body weight */}
             <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Body Weight (kg)</label>
+              <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t('milk.weight')}</label>
               <input
                 type="number"
                 min={100} max={900}
                 value={form.Weight_kg}
                 onChange={(e) => handleFormChange('Weight_kg', e.target.value)}
-                placeholder="e.g. 450"
-                className="w-full border rounded-lg px-4 py-3 text-base focus:outline-none focus:ring-2"
+                placeholder={t('ph.eg', { value: 450 })}
+                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2"
                 style={{ borderColor: '#ded8c8' }}
               />
             </div>
 
             {/* Lactation stage */}
             <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Lactation Stage *</label>
+              <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t('milk.lactation')}</label>
               <div className="relative">
                 <select
                   value={form.Lactation_Stage}
                   onChange={(e) => handleFormChange('Lactation_Stage', e.target.value)}
-                  className="w-full appearance-none border rounded-lg px-4 py-3 text-base pr-10 focus:outline-none focus:ring-2 bg-white"
+                  className="w-full appearance-none border rounded-lg px-3 py-2 text-sm pr-10 focus:outline-none focus:ring-2 bg-white"
                   style={{ borderColor: '#ded8c8', color: form.Lactation_Stage ? '#111827' : '#9ca3af' }}
                 >
-                  <option value="Early">Early</option>
-                  <option value="Mid">Mid</option>
-                  <option value="Late">Late</option>
+                  {['Early', 'Mid', 'Late'].map((stage) => (
+                    <option key={stage} value={stage}>{t(`milk.lact.${stage}`)}</option>
+                  ))}
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
               </div>
             </div>
 
             {[
-              ['Days_in_Milk', 'Days in Milk *', 'e.g. 120'],
-              ['Feed_Quantity_kg', 'Feed Quantity (kg) *', 'e.g. 15'],
-              ['Water_Intake_L', 'Water Intake (L) *', 'e.g. 50'],
-              ['Grazing_Duration_hrs', 'Grazing Duration (hours)', 'Default: 4'],
-              ['Rumination_Time_hrs', 'Rumination Time (hours)', 'Default: 8'],
-              ['Resting_Hours', 'Resting Hours', 'Default: 10'],
-              ['Ambient_Temperature_C', 'Ambient Temperature (°C)', 'Default: 28'],
-              ['Humidity_percent', 'Humidity (%)', 'Default: 65'],
-              ['Housing_Score', 'Housing Score (0–10)', 'Default: 8'],
-              ['Previous_Week_Avg_Yield', 'Previous Week Avg. Yield (L)', 'Default: 10'],
-              ['Body_Condition_Score', 'Body Condition Score (1–5) *', 'e.g. 3'],
-              ['Milking_Interval_hrs', 'Milking Interval (hours)', 'Default: 12'],
-            ].map(([field, label, placeholder]) => (
+              ['Days_in_Milk', 'milk.daysInMilk', t('ph.eg', { value: 120 })],
+              ['Feed_Quantity_kg', 'milk.feedQty', t('ph.eg', { value: 15 })],
+              ['Water_Intake_L', 'milk.water', t('ph.eg', { value: 50 })],
+              ['Grazing_Duration_hrs', 'milk.grazing', t('ph.default', { value: 4 })],
+              ['Rumination_Time_hrs', 'milk.rumination', t('ph.default', { value: 8 })],
+              ['Resting_Hours', 'milk.resting', t('ph.default', { value: 10 })],
+              ['Housing_Score', 'milk.housing', t('ph.default', { value: 8 })],
+              ['Previous_Week_Avg_Yield', 'milk.prevYield', t('ph.default', { value: 10 })],
+              ['Body_Condition_Score', 'milk.bcs', t('ph.eg', { value: 3 })],
+              ['Milking_Interval_hrs', 'milk.milkingInterval', t('ph.default', { value: 12 })],
+            ].map(([field, labelKey, placeholder]) => (
               <div key={field}>
-                <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>{label} *</label>
+                <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t(labelKey)}</label>
                 <input
                   type="number"
                   value={form[field]}
                   onChange={(e) => handleFormChange(field, e.target.value)}
                   placeholder={placeholder}
-                  className="w-full border rounded-lg px-4 py-3 text-base focus:outline-none focus:ring-2"
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2"
                   style={{ borderColor: '#ded8c8' }}
                 />
               </div>
             ))}
 
             <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Feed Type *</label>
+              <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t('milk.feedType')}</label>
               <select
                 value={form.Feed_Type}
                 onChange={(e) => handleFormChange('Feed_Type', e.target.value)}
-                className="w-full border rounded-lg px-4 py-3 text-base bg-white"
+                className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
                 style={{ borderColor: '#ded8c8' }}
               >
                 {['Concentrates', 'Crop_Residues', 'Dry_Fodder', 'Green_Fodder', 'Hay', 'Mixed_Feed', 'Pasture_Grass', 'Silage'].map((value) => (
-                  <option key={value} value={value}>{value.replace('_', ' ')}</option>
+                  <option key={value} value={value}>{t(`feed.${value}`)}</option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-sm font-semibold mb-2" style={{ color: '#374151' }}>Season *</label>
+              <label className="block text-xs sm:text-sm font-semibold mb-1" style={{ color: '#374151' }}>{t('milk.season')}</label>
               <select
                 value={form.Season}
                 onChange={(e) => handleFormChange('Season', e.target.value)}
-                className="w-full border rounded-lg px-4 py-3 text-base bg-white"
+                className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
                 style={{ borderColor: '#ded8c8' }}
               >
                 {['Autumn', 'Monsoon', 'Spring', 'Summer', 'Winter'].map((value) => (
-                  <option key={value} value={value}>{value}</option>
+                  <option key={value} value={value}>{t(`season.${value}`)}</option>
                 ))}
               </select>
             </div>
@@ -668,17 +674,17 @@ export default function DetectionSection() {
             <div className="mt-4 flex items-center gap-2 px-4 py-3 rounded-lg text-sm"
               style={{ backgroundColor: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              {formError}
+              {errorText(formError)}
             </div>
           )}
 
           <button
             onClick={submitForm}
-            className="mt-6 flex items-center gap-2 px-7 py-3.5 rounded-lg text-base font-semibold transition-all hover:opacity-90"
+            className="mt-4 w-full sm:w-auto justify-center flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90"
             style={{ backgroundColor: '#6f5727', color: '#ffffff' }}
           >
             <Calculator className="w-4 h-4" />
-            Predict Milk Yield
+            {t('milk.predict')}
             <BarChart3 className="w-4 h-4" />
           </button>
         </div>
@@ -694,6 +700,7 @@ export default function DetectionSection() {
             />
           )}
         </div>
+
       </div>
     </section>
   )

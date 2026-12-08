@@ -1,8 +1,13 @@
-tensorflow
-flask
 numpy
 pillow
 matplotlib
 joblib
 pandas
 scikit-learn==1.7.2
+torch
+torchvision
+fastapi
+uvicorn
+python-multipart
+python-dotenv
+inference-sdk

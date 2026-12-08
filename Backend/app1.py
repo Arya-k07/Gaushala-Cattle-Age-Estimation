@@ -6,7 +6,10 @@ import io
 import numpy as np
 import pandas as pd
 import joblib
-import tensorflow as tf
+import torch
+from torchvision import models, transforms
+from torchvision.models import detection as detection_models
+from torchvision.transforms.functional import to_tensor
 
 from PIL import Image
 import ssl
@@ -15,8 +18,8 @@ ssl._create_default_https_context = ssl._create_unverified_context
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
-from tensorflow.keras import layers
-from tensorflow.keras.applications.mobilenet_v2 import MobileNetV2, preprocess_input as mobilenet_preprocess
+
+import roboflow_age
 
 
 # ============================================================
@@ -32,7 +35,7 @@ MODEL_DIR = os.path.join(
 
 MODEL_PATH = os.path.join(
     MODEL_DIR,
-    "indian_cattle_breed_classifier.keras"
+    "efficientnet_b0_58_breeds_final.pt"
 )
 
 CLASS_NAMES_PATH = os.path.join(
@@ -113,7 +116,7 @@ IMAGE_SIZE = tuple(
 
 CONFIDENCE_THRESHOLD = config.get(
     "confidence_threshold",
-    0.70
+    0.60
 )
 
 
@@ -146,138 +149,48 @@ app.add_middleware(
 
 
 # ============================================================
-# BUILD MODEL
-# ============================================================
-
-def build_model():
-
-    inputs = tf.keras.Input(
-        shape=(
-            IMAGE_SIZE[0],
-            IMAGE_SIZE[1],
-            3
-        ),
-        name="image"
-    )
-
-
-    augmentation = tf.keras.Sequential(
-        [
-
-            layers.RandomFlip(
-                "horizontal"
-            ),
-
-            layers.RandomRotation(
-                0.08
-            ),
-
-            layers.RandomZoom(
-                0.10
-            ),
-
-            layers.RandomTranslation(
-                height_factor=0.05,
-                width_factor=0.05
-            ),
-
-            layers.RandomContrast(
-                0.10
-            ),
-
-            layers.RandomBrightness(
-                0.08
-            )
-
-        ],
-        name="data_augmentation"
-    )
-
-
-    x = augmentation(
-        inputs,
-        training=False
-    )
-
-
-    backbone = (
-        tf.keras.applications.EfficientNetB0(
-
-            include_top=False,
-
-            weights=None,
-
-            input_shape=(
-                IMAGE_SIZE[0],
-                IMAGE_SIZE[1],
-                3
-            ),
-
-            name="efficientnetb0"
-        )
-    )
-
-
-    x = backbone(
-        x,
-        training=False
-    )
-
-
-    x = layers.GlobalAveragePooling2D(
-        name="global_average_pooling2d"
-    )(x)
-
-
-    x = layers.BatchNormalization(
-        name="batch_normalization"
-    )(x)
-
-
-    x = layers.Dropout(
-        0.35
-    )(x)
-
-
-    x = layers.Dense(
-        256,
-        activation="relu",
-        name="dense_1"
-    )(x)
-
-
-    x = layers.Dropout(
-        0.25
-    )(x)
-
-
-    outputs = layers.Dense(
-        NUM_CLASSES,
-        activation="softmax",
-        name="breed_output"
-    )(x)
-
-
-    model = tf.keras.Model(
-        inputs=inputs,
-        outputs=outputs,
-        name="indian_cattle_breed_classifier"
-    )
-
-
-    return model, backbone
-
-
-# ============================================================
 # LOAD MODEL
 # ============================================================
 
 print("Loading cattle breed model...")
 
-model, backbone = build_model()
+checkpoint = torch.load(
+    MODEL_PATH,
+    map_location="cpu",
+    weights_only=False
+)
 
-model.load_weights(
-    MODEL_PATH
+if not isinstance(checkpoint, dict) or "model_state_dict" not in checkpoint:
+    raise RuntimeError(
+        "The cattle breed model is not a supported PyTorch checkpoint."
+    )
+
+if checkpoint.get("num_classes") != NUM_CLASSES:
+    raise RuntimeError(
+        "The cattle breed model class count does not match class_names.json."
+    )
+
+breed_model = models.efficientnet_b0(
+    weights=None
+)
+breed_model.classifier[1] = torch.nn.Linear(
+    breed_model.classifier[1].in_features,
+    NUM_CLASSES
+)
+breed_model.load_state_dict(
+    checkpoint["model_state_dict"]
+)
+breed_model.eval()
+
+breed_preprocess = transforms.Compose(
+    [
+        transforms.Resize(IMAGE_SIZE),
+        transforms.ToTensor(),
+        transforms.Normalize(
+            mean=[0.485, 0.456, 0.406],
+            std=[0.229, 0.224, 0.225]
+        )
+    ]
 )
 
 print("Model loaded successfully.")
@@ -345,85 +258,20 @@ class MilkAnalysisRequest(BaseModel):
 # LOAD OOD MODEL
 # ============================================================
 
-print("Loading OOD detection model (MobileNetV2)...")
-ood_model = MobileNetV2(weights="imagenet", include_top=True)
-print("OOD model loaded.")
+# COCO object detector used only to confirm a cow/buffalo is in the photo.
+# COCO has a dedicated "cow" class (separate from sheep, horse, etc.), unlike
+# ImageNet where Indian zebu cattle are often labelled "ram" or "camel".
+print("Loading cattle detection model (SSDLite COCO)...")
+_ood_weights = detection_models.SSDLite320_MobileNet_V3_Large_Weights.COCO_V1
+ood_model = detection_models.ssdlite320_mobilenet_v3_large(weights=_ood_weights).eval()
+COCO_COW_LABEL = _ood_weights.meta["categories"].index("cow")
+CATTLE_DETECTION_THRESHOLD = 0.5
+print("Cattle detection model loaded.")
 
 
 # ============================================================
 # GRAD-CAM LAYER
 # ============================================================
-
-conv_layers = []
-
-for layer in backbone.layers:
-
-    if isinstance(
-        layer,
-        (
-            tf.keras.layers.Conv2D,
-            tf.keras.layers.DepthwiseConv2D
-        )
-    ):
-
-        conv_layers.append(layer)
-
-
-if not conv_layers:
-
-    raise RuntimeError(
-        "No convolutional layer found."
-    )
-
-
-LAST_CONV_LAYER = conv_layers[-1]
-
-
-feature_model = tf.keras.Model(
-    inputs=backbone.input,
-    outputs=[
-        LAST_CONV_LAYER.output,
-        backbone.output
-    ]
-)
-
-
-# ============================================================
-# CLASSIFIER HEAD
-# ============================================================
-
-gap_layer = None
-bn_layer = None
-dense_layers = []
-
-
-for layer in model.layers:
-
-    if isinstance(
-        layer,
-        tf.keras.layers.GlobalAveragePooling2D
-    ):
-
-        gap_layer = layer
-
-    elif isinstance(
-        layer,
-        tf.keras.layers.BatchNormalization
-    ):
-
-        bn_layer = layer
-
-    elif isinstance(
-        layer,
-        tf.keras.layers.Dense
-    ):
-
-        dense_layers.append(layer)
-
-
-classifier_dense_1 = dense_layers[-2]
-classifier_dense_2 = dense_layers[-1]
-
 
 # ============================================================
 # PREPROCESS
@@ -446,11 +294,6 @@ def preprocess_image(image):
         np.float32
     )
 
-    array = np.expand_dims(
-        array,
-        axis=0
-    )
-
     return array
 
 
@@ -463,146 +306,42 @@ def generate_gradcam(
     class_index
 ):
 
-    image_rgb = image.convert(
-        "RGB"
-    )
+    image_rgb = image.convert("RGB")
+    input_tensor = breed_preprocess(image_rgb).unsqueeze(0)
+    activations = []
+    gradients = []
 
-    resized = image_rgb.resize(
-        IMAGE_SIZE,
-        Image.Resampling.LANCZOS
-    )
+    target_layer = breed_model.features[-1]
 
-    image_array = np.asarray(
-        resized
-    ).astype(
-        np.float32
-    )
+    def save_activation(_module, _input, output):
+        activations.append(output)
 
-    image_array = np.expand_dims(
-        image_array,
-        axis=0
-    )
+    def save_gradient(_module, _gradient_input, gradient_output):
+        gradients.append(gradient_output[0])
 
+    forward_handle = target_layer.register_forward_hook(save_activation)
+    backward_handle = target_layer.register_full_backward_hook(save_gradient)
 
-    # --------------------------------------------------------
-    # Augmentation
-    # --------------------------------------------------------
+    try:
+        breed_model.zero_grad()
+        predictions = breed_model(input_tensor)
+        predictions[0, class_index].backward()
+    finally:
+        forward_handle.remove()
+        backward_handle.remove()
 
-    augmentation_layer = None
+    if not activations or not gradients:
+        raise RuntimeError("Grad-CAM activations or gradients are unavailable.")
 
-    for layer in model.layers:
-
-        if (
-            isinstance(
-                layer,
-                tf.keras.Sequential
-            )
-            and
-            "augment" in layer.name.lower()
-        ):
-
-            augmentation_layer = layer
-            break
-
-
-    if augmentation_layer is not None:
-
-        backbone_input = augmentation_layer(
-            image_array,
-            training=False
-        )
-
-    else:
-
-        backbone_input = image_array
-
-
-    # --------------------------------------------------------
-    # Gradient calculation
-    # --------------------------------------------------------
-
-    with tf.GradientTape() as tape:
-
-        conv_outputs, backbone_features = (
-            feature_model(
-                backbone_input,
-                training=False
-            )
-        )
-
-
-        x = gap_layer(
-            backbone_features
-        )
-
-        x = bn_layer(
-            x,
-            training=False
-        )
-
-        x = classifier_dense_1(
-            x
-        )
-
-        predictions = classifier_dense_2(
-            x
-        )
-
-        class_score = predictions[
-            :,
-            class_index
-        ]
-
-
-    gradients = tape.gradient(
-        class_score,
-        conv_outputs
-    )
-
-
-    if gradients is None:
-
-        raise RuntimeError(
-            "Grad-CAM gradients are None."
-        )
-
-
-    pooled_gradients = tf.reduce_mean(
-        gradients,
-        axis=(0, 1, 2)
-    )
-
-
-    conv_outputs = conv_outputs[0]
-
-
-    heatmap = tf.reduce_sum(
-        conv_outputs *
-        pooled_gradients,
-        axis=-1
-    )
-
-
-    heatmap = tf.maximum(
-        heatmap,
-        0
-    )
-
-
-    max_value = tf.reduce_max(
-        heatmap
-    )
-
+    pooled_gradients = gradients[0].mean(dim=(2, 3), keepdim=True)
+    heatmap = (activations[0] * pooled_gradients).sum(dim=1).squeeze(0)
+    heatmap = torch.relu(heatmap)
+    max_value = heatmap.max().detach()
 
     if float(max_value) > 0:
+        heatmap = heatmap / max_value
 
-        heatmap = (
-            heatmap /
-            max_value
-        )
-
-
-    heatmap = heatmap.numpy()
+    heatmap = heatmap.detach().numpy()
 
 
     # --------------------------------------------------------
@@ -799,53 +538,50 @@ def milk_analysis(request: MilkAnalysisRequest):
 
 
 # ============================================================
+# DENTAL AGE ESTIMATION (ROBOFLOW WORKFLOW)
+# ============================================================
+
+@app.post("/api/age-estimation")
+def age_estimation(file: UploadFile = File(...)):
+
+    if file.content_type not in ("image/jpeg", "image/jpg", "image/png", "image/webp"):
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a JPG, PNG or WEBP image.",
+        )
+
+    try:
+        image = Image.open(io.BytesIO(file.file.read())).convert("RGB")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is not a readable image.",
+        ) from exc
+
+    try:
+        output = roboflow_age.run_workflow(image)
+    except roboflow_age.RoboflowNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except roboflow_age.RoboflowRequestFailed as exc:
+        print("Roboflow error:", repr(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return roboflow_age.summarize(output)
+
+
+# ============================================================
 # CATTLE OOD DETECTION
 # ============================================================
 
 def is_cattle(image):
-    
-    img = image.resize(
-        (224, 224),
-        Image.Resampling.LANCZOS
+
+    with torch.no_grad():
+        detections = ood_model([to_tensor(image.convert("RGB"))])[0]
+
+    return any(
+        int(label) == COCO_COW_LABEL and float(score) >= CATTLE_DETECTION_THRESHOLD
+        for label, score in zip(detections["labels"], detections["scores"])
     )
-    
-    img_array = np.asarray(
-        img
-    ).astype(
-        np.float32
-    )
-    
-    img_array = np.expand_dims(
-        img_array,
-        axis=0
-    )
-    
-    img_array = mobilenet_preprocess(
-        img_array
-    )
-    
-    preds = ood_model.predict(
-        img_array,
-        verbose=0
-    )[0]
-    
-    top_indices = np.argsort(
-        preds
-    )[::-1][:5]
-    
-    # ImageNet classes for bovines/livestock
-    cattle_classes = {
-        345, 346, 347, 348, 349,
-        350, 351, 352, 353
-    }
-    
-    for idx in top_indices:
-        
-        if idx in cattle_classes:
-            
-            return True
-            
-    return False
 
 
 # ============================================================
@@ -918,10 +654,14 @@ async def predict(
         )
 
 
-        probabilities = model.predict(
-            image_array,
-            verbose=0
-        )[0]
+        with torch.no_grad():
+            probabilities = torch.softmax(
+                breed_model(
+                    breed_preprocess(image)
+                    .unsqueeze(0)
+                ),
+                dim=1
+            )[0].numpy()
 
 
         # ----------------------------------------------------

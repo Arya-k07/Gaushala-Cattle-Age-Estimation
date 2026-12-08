@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: cattle-api
+    runtime: docker
+    dockerContext: ./Backend
+    dockerfilePath: ./Backend/Dockerfile
+    plan: starter          # free (512 MB) will likely OOM with torch + 2 models
+    healthCheckPath: /health
+    envVars:
+      - key: ROBOFLOW_API_KEY
+        sync: false        # set in the Render dashboard
+      - key: ROBOFLOW_WORKSPACE
+        value: om-jadhav-yd4br
+      - key: ROBOFLOW_WORKFLOW_ID
+        value: agge-laijp
+
+  - type: web
+    name: cattle-web
+    runtime: static
+    rootDir: Frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false        # e.g. https://cattle-api.onrender.com (no trailing slash)
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

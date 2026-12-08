@@ -11,7 +11,7 @@ function App() {
   const [activeSection, setActiveSection] = useState('home')
 
   useEffect(() => {
-    const sections = ['home', 'about', 'detection', 'analysis']
+    const sections = ['home', 'detection', 'age-estimation', 'analysis', 'about']
       .map((id) => document.getElementById(id))
       .filter(Boolean)
 
@@ -40,9 +40,9 @@ function App() {
       />
       <main className="min-w-0 dashboard-main">
         <Header onToggleSidebar={() => setSidebarOpen(true)} />
-        <AboutSection />
         <FieldStats />
         <DetectionSection />
+        <AboutSection />
         <Footer />
       </main>
     </div>

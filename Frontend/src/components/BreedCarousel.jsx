@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Droplets, MapPin, Pause, Play } from 'lucide-react'
 import { allBreeds } from '../data/breedData'
+import { useLanguage } from '../i18n'
 
 const breedBg = {
   Cattle: 'linear-gradient(135deg, #4b4336 0%, #6f5727 100%)',
@@ -15,6 +16,7 @@ function getVisibleCount() {
 }
 
 export default function BreedCarousel() {
+  const { t } = useLanguage()
   const [index, setIndex] = useState(0)
   const [visibleCount, setVisibleCount] = useState(getVisibleCount)
   const [isPlaying, setIsPlaying] = useState(true)
@@ -60,16 +62,16 @@ export default function BreedCarousel() {
   }
 
   return (
-    <div className="breed-carousel" aria-label="Supported Indian livestock breeds">
+    <div className="breed-carousel" aria-label={t('carousel.label')}>
       <div className="breed-carousel-toolbar">
-        <p><strong>{index + 1}–{Math.min(index + visibleCount, allBreeds.length)}</strong> of {allBreeds.length} breeds</p>
+        <p>{t('carousel.count', { range: `${index + 1}–${Math.min(index + visibleCount, allBreeds.length)}`, total: allBreeds.length })}</p>
         <div className="breed-carousel-actions">
-          <button onClick={() => setIsPlaying((playing) => !playing)} aria-label={isPlaying ? 'Pause carousel' : 'Play carousel'}>
+          <button onClick={() => setIsPlaying((playing) => !playing)} aria-label={isPlaying ? t('carousel.pauseAria') : t('carousel.playAria')}>
             {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+            <span>{isPlaying ? t('carousel.pause') : t('carousel.play')}</span>
           </button>
-          <button onClick={() => move('previous')} aria-label="Previous breeds"><ChevronLeft size={18} /></button>
-          <button onClick={() => move('next')} aria-label="Next breeds"><ChevronRight size={18} /></button>
+          <button onClick={() => move('previous')} aria-label={t('carousel.prev')}><ChevronLeft size={18} /></button>
+          <button onClick={() => move('next')} aria-label={t('carousel.next')}><ChevronRight size={18} /></button>
         </div>
       </div>
 
@@ -82,17 +84,17 @@ export default function BreedCarousel() {
             <article className="breed-carousel-card" key={breed.id}>
               <div className="breed-card-visual" style={{ background: breedBg[breed.type] }}>
                 <span className="breed-card-emoji">{breed.emoji}</span>
-                <span className="breed-card-type">{breed.type}</span>
-                <span className="breed-card-confidence">AI Confidence: 88–96%</span>
+                <span className="breed-card-type">{t(`type.${breed.type}`)}</span>
+                <span className="breed-card-confidence">{t('carousel.aiConfidence')}</span>
               </div>
               <div className="breed-card-content">
                 <h4>{breed.name}</h4>
-                <p className="breed-card-origin"><MapPin size={14} /> {breed.origin}</p>
-                <p className="breed-card-description">{breed.description}</p>
+                <p className="breed-card-origin"><MapPin size={14} /> {t(`breed.${breed.id}.origin`)}</p>
+                <p className="breed-card-description">{t(`breed.${breed.id}.description`)}</p>
                 <div className="breed-card-metrics">
-                  <span><Droplets size={14} /><strong>{breed.milk.toLocaleString()} L</strong><small>per lactation</small></span>
-                  <span><strong>{breed.fat}%</strong><small>Fat</small></span>
-                  <span><strong>{breed.snf}%</strong><small>SNF</small></span>
+                  <span><Droplets size={14} /><strong>{breed.milk.toLocaleString()} L</strong><small>{t('carousel.perLactation')}</small></span>
+                  <span><strong>{breed.fat}%</strong><small>{t('carousel.fat')}</small></span>
+                  <span><strong>{breed.snf}%</strong><small>{t('carousel.snf')}</small></span>
                 </div>
               </div>
             </article>
@@ -100,13 +102,13 @@ export default function BreedCarousel() {
         </div>
       </div>
 
-      <div className="breed-carousel-dots" aria-label="Choose breed carousel position">
+      <div className="breed-carousel-dots" aria-label={t('carousel.dots')}>
         {Array.from({ length: maxIndex + 1 }, (_, dot) => (
           <button
             key={dot}
             className={dot === index ? 'is-active' : ''}
             onClick={() => setIndex(dot)}
-            aria-label={`Show breeds ${dot + 1} to ${Math.min(dot + visibleCount, allBreeds.length)}`}
+            aria-label={t('carousel.showBreeds', { from: dot + 1, to: Math.min(dot + visibleCount, allBreeds.length) })}
           />
         ))}
       </div>

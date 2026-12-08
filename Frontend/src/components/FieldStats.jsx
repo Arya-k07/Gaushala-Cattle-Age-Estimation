@@ -1,21 +1,24 @@
 import { ArrowUpRight, Beef, Droplets, MapPinned, ShieldCheck } from 'lucide-react'
+import { useLanguage } from '../i18n'
 
 const stats = [
-  { value: '12', label: 'native breeds', icon: Beef },
-  { value: '7', label: 'milk indicators', icon: Droplets },
-  { value: '28', label: 'states covered', icon: MapPinned },
-  { value: '94%', label: 'target confidence', icon: ShieldCheck },
+  { value: '42', label: 'stats.nativeBreeds', icon: Beef },
+  { value: '7', label: 'stats.milkIndicators', icon: Droplets },
+  { value: '28', label: 'stats.statesCovered', icon: MapPinned },
+  { value: '94%', label: 'stats.targetConfidence', icon: ShieldCheck },
 ]
 
 export default function FieldStats() {
+  const { t } = useLanguage()
+
   return (
-    <section className="field-stats" aria-label="PashuPehchan project highlights">
+    <section className="field-stats" aria-label={t('stats.aria')}>
       <div className="field-stats-intro">
-        <span className="eyebrow">At a glance</span>
-        <h2>Built for the field.</h2>
-        <p>Simple signals for better livestock decisions, from the first photo to the final report.</p>
+        <span className="eyebrow">{t('stats.eyebrow')}</span>
+        <h2>{t('stats.title')}</h2>
+        <p>{t('stats.body')}</p>
         <a href="#detection" className="field-stats-link">
-          Start identifying <ArrowUpRight size={15} />
+          {t('stats.link')} <ArrowUpRight size={15} />
         </a>
       </div>
       <div className="field-stats-grid">
@@ -23,7 +26,7 @@ export default function FieldStats() {
           <div className="field-stat" key={label}>
             <Icon size={18} strokeWidth={1.8} />
             <strong>{value}</strong>
-            <span>{label}</span>
+            <span>{t(label)}</span>
           </div>
         ))}
       </div>

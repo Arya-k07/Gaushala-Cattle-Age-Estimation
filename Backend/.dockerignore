@@ -1,0 +1,11 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+.env
+# Unused legacy Keras models (service runs the PyTorch .pt model)
+model/*.keras
+model/training_history.json
+model/evaluation_metrics.json

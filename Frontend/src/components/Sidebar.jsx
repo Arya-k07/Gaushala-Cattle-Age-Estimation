@@ -1,13 +1,16 @@
-import { Home, Info, ScanLine, BarChart3, ChevronLeft, ChevronRight, Leaf, GraduationCap } from 'lucide-react'
+import { Home, Info, ScanLine, BarChart3, ChevronLeft, ChevronRight, Leaf, GraduationCap, Hourglass } from 'lucide-react'
+import { useLanguage } from '../i18n'
 
 const navItems = [
-  { id: 'home',      label: 'Home',            icon: Home },
-  { id: 'about',     label: 'About',           icon: Info },
-  { id: 'detection', label: 'Breed Detection', icon: ScanLine },
-  { id: 'analysis',  label: 'Milk Analysis',   icon: BarChart3 },
+  { id: 'home',      label: 'sidebar.home',            icon: Home },
+  { id: 'detection', label: 'sidebar.detection', icon: ScanLine },
+  { id: 'age-estimation', label: 'sidebar.age', icon: Hourglass },
+  { id: 'analysis',  label: 'sidebar.analysis',   icon: BarChart3 },
+  { id: 'about',     label: 'sidebar.about',           icon: Info },
 ]
 
 export default function Sidebar({ isOpen, onToggle, activeSection, onNavigate }) {
+  const { t } = useLanguage()
   const scrollTo = (id) => {
     const el = document.getElementById(id)
     if (el) {
@@ -36,7 +39,7 @@ export default function Sidebar({ isOpen, onToggle, activeSection, onNavigate })
         {isOpen && (
           <div className="overflow-hidden">
             <p className="text-white font-bold text-base leading-tight whitespace-nowrap">PashuPehchan</p>
-            <p className="text-sm whitespace-nowrap" style={{ color: '#a18b5b' }}>AI Breed Identifier</p>
+            <p className="text-sm whitespace-nowrap" style={{ color: '#a18b5b' }}>{t('sidebar.subtitle')}</p>
           </div>
         )}
       </div>
@@ -64,7 +67,7 @@ export default function Sidebar({ isOpen, onToggle, activeSection, onNavigate })
                   className="text-base font-medium whitespace-nowrap transition-colors"
                   style={{ color: isActive ? '#ffffff' : '#eee7d7' }}
                 >
-                  {label}
+                  {t(label)}
                 </span>
               )}
             </button>
@@ -75,9 +78,9 @@ export default function Sidebar({ isOpen, onToggle, activeSection, onNavigate })
       {/* Collapse toggle */}
       <button
         onClick={onToggle}
-        className="absolute -right-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center shadow-md transition-colors"
+        className="sidebar-toggle absolute -right-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center shadow-md transition-colors"
         style={{ backgroundColor: '#15803d' }}
-        title={isOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+        title={isOpen ? t('sidebar.collapse') : t('sidebar.expand')}
       >
         {isOpen
           ? <ChevronLeft className="w-4 h-4 text-white" />
@@ -94,7 +97,7 @@ export default function Sidebar({ isOpen, onToggle, activeSection, onNavigate })
           <div className="flex items-center gap-2">
             <GraduationCap className="w-4 h-4 flex-shrink-0" style={{ color: '#a18b5b' }} />
             <div>
-              <p className="text-sm font-medium" style={{ color: '#a18b5b' }}>IPD Project</p>
+              <p className="text-sm font-medium" style={{ color: '#a18b5b' }}>{t('sidebar.project')}</p>
               <p className="text-sm" style={{ color: '#c49b36' }}>2025 – 26</p>
             </div>
           </div>
