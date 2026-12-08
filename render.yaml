@@ -4,9 +4,13 @@ services:
     runtime: docker
     dockerContext: ./Backend
     dockerfilePath: ./Backend/Dockerfile
-    plan: starter          # free (512 MB) will likely OOM with torch + 2 models
+    plan: free             # 512 MB RAM; sleeps after 15 min idle
     healthCheckPath: /health
     envVars:
+      - key: OMP_NUM_THREADS   # keep torch memory low on the 512 MB free tier
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
       - key: ROBOFLOW_API_KEY
         sync: false        # set in the Render dashboard
       - key: ROBOFLOW_WORKSPACE
